@@ -164,6 +164,27 @@ After signing in:
 Start with conservative item limits and increase them after observing how your
 indexers and download clients respond.
 
+### Separate Missing and Upgrade Intervals
+
+Sonarr and Radarr have optional **Missing Search Interval** and **Upgrade Search
+Interval** fields, in seconds. For example, keep missing searches at 900 seconds
+and set upgrades to 21600 seconds to attempt upgrades every six hours.
+
+Leave either field blank to inherit **Sleep Duration**. Existing settings retain
+their shared cycle until an override is configured; clearing both overrides
+returns both searches to that shared cycle. Intervals apply to all enabled
+instances of the selected app. Set an operation's item limit to zero to disable
+it; an interval override does not enable a disabled search.
+
+Each interval starts after its attempted round finishes. Empty libraries, API
+errors, queue limits and hourly caps do not cause rapid retries or replay missed
+rounds. Missing and upgrade searches share the existing hourly budget and run
+serially. **Sleep Duration** continues to control Swaparr checks. The dashboard
+shows separate Missing and Upgrades countdowns, or their paused/disabled states.
+
+These fields control frequency. The Scheduling page still controls whole apps;
+upgrade-only clock-time windows are not part of these interval settings.
+
 ## Authentication
 
 The setup wizard offers three modes:
@@ -246,6 +267,13 @@ The generated first-run setup token is intentionally visible in startup logs
 until account creation consumes it. Treat log access as administrative access
 while initial setup is incomplete.
 
+Older builds could mark Lidarr artists and albums as processed even when an
+artist search failed. The fix preserves retry state when Lidarr rejects a new
+command; existing processed IDs remain until the configured **State Reset
+(Hours)** expires. To retry sooner, back up `/config` before using **Settings →
+Stateful Management → Emergency Reset**. That reset clears processed IDs for
+all apps and instances, so previously searched media becomes eligible again.
+
 ## Troubleshooting
 
 - **The UI does not open:** check `docker compose ps` and
@@ -256,6 +284,19 @@ while initial setup is incomplete.
   and inspect the startup logs.
 - **The UI works but nothing is searched:** review the instance's item limits,
   sleep interval, schedule, and NeutArr logs.
+- **A missing item is not searched again:** a history entry records a search,
+  not a successful download. Previously processed items wait for the stateful
+  reset before becoming eligible again. Also check the download queue limit,
+  monitored status and release-date settings; a manual cycle reset does not
+  clear processed IDs.
+- **Radarr skips an available movie:** Respect Minimum Availability uses Radarr's
+  per-movie availability status and is enabled by default. Skip Future Releases
+  separately checks the selected release dates and Radarr's availability delay.
+  When both options are enabled, the movie must pass both filters. Movies with
+  no selected release date are excluded by Skip Future Releases.
+- **Find missing or upgrade searches in History:** search for `missing` or
+  `upgrade`, optionally selecting an app. Search is case-insensitive and applies
+  before pagination.
 - **Login fails behind a proxy:** confirm the proxy source is covered by
   `TRUSTED_PROXIES` and that it replaces the configured identity header.
 

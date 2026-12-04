@@ -93,6 +93,52 @@ const SettingsForms = {
         ].join('\n');
     },
 
+    generateSearchIntervalFields: function(appType, settings) {
+        return ['missing', 'upgrade'].map(operation => {
+            const label = operation === 'missing' ? 'Missing' : 'Upgrade';
+            const key = `${operation}_search_interval`;
+            return `
+                <div class="setting-item">
+                    <label for="${appType}_${key}">${label} Search Interval:</label>
+                    <input type="number" id="${appType}_${key}" name="${key}" min="60" step="1" value="${SettingsForms.escapeHtml(settings[key] ?? '')}" placeholder="${SettingsForms.escapeHtml(settings.sleep_duration ?? 900)}">
+                    <p class="setting-help">Seconds between ${operation} searches for all ${appType === 'sonarr' ? 'Sonarr' : 'Radarr'} instances. Leave blank to use Sleep Duration; the search count still controls whether searches are enabled.</p>
+                </div>
+            `;
+        }).join('');
+    },
+
+    setupSearchIntervalInputs: function(container, appType) {
+        const sleepInput = container.querySelector(`#${appType}_sleep_duration`);
+        const inputs = ['missing', 'upgrade'].map(operation =>
+            container.querySelector(`#${appType}_${operation}_search_interval`)
+        ).filter(Boolean);
+        const updatePlaceholders = () => {
+            inputs.forEach(input => { input.placeholder = sleepInput?.value || '900'; });
+        };
+        sleepInput?.addEventListener('input', updatePlaceholders);
+        inputs.forEach(input => input.addEventListener('input', () => input.setCustomValidity('')));
+        updatePlaceholders();
+    },
+
+    readSearchInterval: function(input, label, reportInvalid = true) {
+        if (!input) return null;
+        const rawValue = input.value.trim();
+        const value = rawValue === '' ? null : Number(rawValue);
+        const invalid = input.validity?.badInput || (rawValue !== '' && (
+            !/^\d+$/.test(rawValue) || !Number.isSafeInteger(value) || value < 60
+        ));
+        const message = `${label} Search Interval must be a whole number of at least 60 seconds, or blank to use Sleep Duration.`;
+        input.setCustomValidity(invalid ? message : '');
+        if (invalid) {
+            if (reportInvalid) {
+                input.reportValidity();
+                input.focus();
+            }
+            throw new Error(message);
+        }
+        return value;
+    },
+
     // Generate Sonarr settings form
     generateSonarrForm: function(container, settings = {}) {
         // Add data-app-type attribute to container
@@ -211,8 +257,9 @@ const SettingsForms = {
                 <div class="setting-item">
                     <label for="sonarr_sleep_duration"><span class="info-icon" title="Seconds to wait between search cycles"><i class="fas fa-info-circle"></i></span>&nbsp;&nbsp;&nbsp;Sleep Duration:</label>
                     <input type="number" id="sonarr_sleep_duration" name="sleep_duration" min="60" value="${settings.sleep_duration !== undefined ? settings.sleep_duration : 900}">
-                    <p class="setting-help">Time in seconds between processing cycles</p>
+                    <p class="setting-help">Default interval in seconds for blank search intervals and Swaparr checks</p>
                 </div>
+                ${SettingsForms.generateSearchIntervalFields('sonarr', settings)}
                 <div class="setting-item">
                     <label for="sonarr_hourly_cap"><span class="info-icon" title="Max API requests per hour to avoid rate limiting"><i class="fas fa-info-circle"></i></span>&nbsp;&nbsp;&nbsp;API Cap - Hourly:</label>
                     <input type="number" id="sonarr_hourly_cap" name="hourly_cap" min="1" max="500" value="${settings.hourly_cap !== undefined ? settings.hourly_cap : 20}">
@@ -247,6 +294,7 @@ const SettingsForms = {
 
         // Setup instance management (add/remove/test)
         SettingsForms.setupInstanceManagement(container, 'sonarr', settings.instances.length);
+        SettingsForms.setupSearchIntervalInputs(container, 'sonarr');
 
         const upgradeModeSelect = container.querySelector('#sonarr-upgrade-mode');
         const seasonThresholdSettings = container.querySelectorAll('.sonarr-season-upgrade-threshold-setting');
@@ -363,8 +411,9 @@ const SettingsForms = {
                 <div class="setting-item">
                     <label for="radarr_sleep_duration"><span class="info-icon" title="Seconds to wait between search cycles"><i class="fas fa-info-circle"></i></span>&nbsp;&nbsp;&nbsp;Sleep Duration:</label>
                     <input type="number" id="radarr_sleep_duration" name="sleep_duration" min="60" value="${settings.sleep_duration !== undefined ? settings.sleep_duration : 900}">
-                    <p class="setting-help">Time in seconds between processing cycles</p>
+                    <p class="setting-help">Default interval in seconds for blank search intervals and Swaparr checks</p>
                 </div>
+                ${SettingsForms.generateSearchIntervalFields('radarr', settings)}
                 <div class="setting-item">
                     <label for="radarr_hourly_cap"><span class="info-icon" title="Max API requests per hour to avoid rate limiting"><i class="fas fa-info-circle"></i></span>&nbsp;&nbsp;&nbsp;API Cap - Hourly:</label>
                     <input type="number" id="radarr_hourly_cap" name="hourly_cap" min="1" max="500" value="${settings.hourly_cap !== undefined ? settings.hourly_cap : 20}">
@@ -400,11 +449,20 @@ const SettingsForms = {
                     </div>
                     <p class="setting-help">Select one or more release date types. A movie is eligible once any selected release date has passed.</p>
                 </div>
+                <div class="setting-item">
+                    <label for="radarr_respect_minimum_availability"><span class="info-icon" title="Skip movies that Radarr reports as not yet available under their own Minimum Availability setting (Announced / In Cinemas / Released) and the Radarr availability delay"><i class="fas fa-info-circle"></i></span>&nbsp;&nbsp;&nbsp;Respect Minimum Availability:</label>
+                    <label class="toggle-switch" style="width:40px; height:20px; display:inline-block; position:relative;">
+                        <input type="checkbox" id="radarr_respect_minimum_availability" ${settings.respect_minimum_availability !== false ? 'checked' : ''}>
+                        <span class="toggle-slider" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#3d4353; border-radius:20px; transition:0.4s;"></span>
+                    </label>
+                    <p class="setting-help">Search only when Radarr marks a movie available under its Minimum Availability setting. If Skip Future Releases is also enabled, a selected release date must have passed too.</p>
+                </div>
             </div>
         `;
         
         // Add event listeners for the instance management
         SettingsForms.setupInstanceManagement(container, 'radarr', settings.instances.length);
+        SettingsForms.setupSearchIntervalInputs(container, 'radarr');
         
         // Set up event listeners for the skip_future_releases checkbox
         const skipFutureCheckbox = container.querySelector('#radarr_skip_future_releases');
@@ -1359,6 +1417,12 @@ const SettingsForms = {
                 settings.hunt_missing_items = getInputValue('#sonarr-hunt-missing-items', 1);
                 settings.hunt_upgrade_items = getInputValue('#sonarr-hunt-upgrade-items', 0);
                 settings.sleep_duration = getInputValue('#sonarr_sleep_duration', 900);
+                settings.missing_search_interval = SettingsForms.readSearchInterval(
+                    container.querySelector('#sonarr_missing_search_interval'), 'Missing'
+                );
+                settings.upgrade_search_interval = SettingsForms.readSearchInterval(
+                    container.querySelector('#sonarr_upgrade_search_interval'), 'Upgrade'
+                );
                 settings.hourly_cap = getInputValue('#sonarr_hourly_cap', 20);
                 settings.monitored_only = getInputValue('#sonarr_monitored_only', true);
                 settings.skip_future_episodes = getInputValue('#sonarr_skip_future_episodes', true);
@@ -1368,9 +1432,16 @@ const SettingsForms = {
                 settings.hunt_missing_movies = getInputValue('#radarr_hunt_missing_movies', 1);
                 settings.hunt_upgrade_movies = getInputValue('#radarr_hunt_upgrade_movies', 0);
                 settings.sleep_duration = getInputValue('#radarr_sleep_duration', 900);
+                settings.missing_search_interval = SettingsForms.readSearchInterval(
+                    container.querySelector('#radarr_missing_search_interval'), 'Missing'
+                );
+                settings.upgrade_search_interval = SettingsForms.readSearchInterval(
+                    container.querySelector('#radarr_upgrade_search_interval'), 'Upgrade'
+                );
                 settings.hourly_cap = getInputValue('#radarr_hourly_cap', 20);
                 settings.monitored_only = getInputValue('#radarr_monitored_only', true);
                 settings.skip_future_releases = getInputValue('#radarr_skip_future_releases', true);
+                settings.respect_minimum_availability = getInputValue('#radarr_respect_minimum_availability', true);
 
                 const selectedReleaseTypes = Array.from(
                     container.querySelectorAll('input[name="radarr_release_types"]:checked')
