@@ -27,7 +27,9 @@ ENV NEUTARR_VERSION=${NEUTARR_VERSION}
 
 # Runtime system deps only
 RUN apk upgrade --no-cache \
-    && apk add --no-cache bash shadow net-tools tzdata 'krb5-libs>=1.22.3-r0' 'zlib>=1.4-r0' \
+    && apk add --no-cache bash shadow net-tools tzdata 'krb5-libs>=1.22.4-r0' \
+        'busybox>=1.37.0-r35' 'sqlite-libs>=3.54.1-r1' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0' \
     && python -m pip uninstall -y pip
 
 # Copy venv from builder
